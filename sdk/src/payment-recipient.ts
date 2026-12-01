@@ -1,32 +1,103 @@
 import { bech32m } from "@scure/base";
 import { Address } from "./wasm.js";
 
-/** A payment instruction, separate from the recipient's on-chain identity. */
+/**
+ * Describes the recipient's delivery requirement separately from account identity.
+ *
+ * @example
+ * import type { RecipientRequirement } from "@provablehq/sdk/mainnet.js";
+ * const requirement: RecipientRequirement = "public";
+ */
 export type RecipientRequirement = "unspecified" | "public";
 
-/** Retain all three fields through payment review, storage, and retries. */
+/**
+ * Preserves account identity and payment instructions through review and retries.
+ *
+ * Frozen results contain only strings and can be serialized as JSON. Parsing a
+ * restored object validates its addresses and requirement again.
+ *
+ * @property canonicalAddress Validated aleo1 address for chain inputs and identity comparisons.
+ * @property suppliedAddress Original validated spelling, including an ARC-0031 marker if supplied.
+ * @property recipientRequirement Public delivery for exchange recipients; otherwise unspecified.
+ *
+ * @example
+ * import { parsePaymentRecipient, type PaymentRecipient } from "@provablehq/sdk/mainnet.js";
+ * const recipient: PaymentRecipient = parsePaymentRecipient(
+ *     "aleox1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u",
+ * );
+ */
 export interface PaymentRecipient {
-    /** The validated aleo1 address used for chain inputs and identity comparisons. */
     readonly canonicalAddress: string;
-    /** The original, validated address, including an ARC-0031 marker if supplied. */
     readonly suppliedAddress: string;
     readonly recipientRequirement: RecipientRequirement;
 }
 
-/** A supplied address or a previously parsed (including JSON-restored) recipient. */
+/**
+ * Accepts an address string or a previously parsed, possibly JSON-restored recipient.
+ *
+ * @example
+ * import type { PaymentRecipientInput } from "@provablehq/sdk/mainnet.js";
+ * const input: PaymentRecipientInput =
+ *     "aleox1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u";
+ */
 export type PaymentRecipientInput = string | PaymentRecipient;
 
-/** Actual recipient delivery, established by the integration building the payment. */
+/**
+ * Describes actual recipient delivery established by the payment integration.
+ *
+ * Use "unknown" when the selected deployment's delivery cannot be established.
+ * Source funds and fee visibility do not determine this value.
+ *
+ * @example
+ * import type { PaymentDelivery } from "@provablehq/sdk/mainnet.js";
+ * // credits.aleo/transfer_private_to_public credits the recipient's public balance.
+ * const delivery: PaymentDelivery = "public";
+ */
 export type PaymentDelivery = "public" | "private" | "unknown";
 
+/**
+ * Distinguishes invalid input from incompatible or unknown payment delivery.
+ *
+ * @example
+ * import type { PaymentRecipientErrorCode } from "@provablehq/sdk/mainnet.js";
+ * const code: PaymentRecipientErrorCode = "public_delivery_required";
+ */
 export type PaymentRecipientErrorCode =
     | "invalid_address"
     | "invalid_recipient"
     | "public_delivery_required"
     | "unknown_delivery";
 
-/** Errors never include the recipient's address. */
+/**
+ * Reports a payment validation or delivery failure with a machine-readable code.
+ *
+ * SDK-generated messages omit recipient addresses. Applications can map the
+ * code to localized review or refusal messages without parsing error text.
+ *
+ * @property code Identifies invalid input or the delivery requirement that failed.
+ *
+ * @example
+ * import { PaymentRecipientError, resolvePaymentRecipient } from "@provablehq/sdk/mainnet.js";
+ * try {
+ *     resolvePaymentRecipient(
+ *         "aleox1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u",
+ *         "private",
+ *     );
+ * } catch (error) {
+ *     if (error instanceof PaymentRecipientError) console.log(error.code);
+ * }
+ */
 export class PaymentRecipientError extends Error {
+    /**
+     * Creates a payment failure for application-specific error handling.
+     *
+     * @param code Identifies the failed validation or delivery condition.
+     * @param message Explains the refusal without embedding a recipient address.
+     *
+     * @example
+     * import { PaymentRecipientError } from "@provablehq/sdk/mainnet.js";
+     * const error = new PaymentRecipientError("unknown_delivery", "Public delivery is unverified");
+     */
     constructor(
         readonly code: PaymentRecipientErrorCode,
         message: string,
@@ -37,7 +108,7 @@ export class PaymentRecipientError extends Error {
 }
 
 /**
- * Validate an Aleo payment recipient, including ARC-0031 exchange addresses.
+ * Validates an Aleo payment recipient, including ARC-0031 exchange addresses.
  *
  * Validates the original lowercase spelling, v1 bech32m checksum, canonical
  * payload encoding, and recovered prime-order group point. No trimming or
@@ -50,6 +121,19 @@ export class PaymentRecipientError extends Error {
  *
  * This does not authorize a payment. Use resolvePaymentRecipient only after
  * establishing the actual delivery semantics of the selected program/route.
+ * Runs locally using existing address primitives; no network, signing, or proving
+ * operations are performed, and temporary WASM address allocations are freed.
+ *
+ * @param input Original lowercase payment address or a stored recipient whose addresses and requirement must be revalidated.
+ * @returns A frozen recipient that preserves the supplied spelling and public-delivery instruction alongside its canonical account identity.
+ * @throws PaymentRecipientError If the address, recovered point, stored identity, or requirement is invalid.
+ *
+ * @example
+ * import { parsePaymentRecipient } from "@provablehq/sdk/mainnet.js";
+ * const recipient = parsePaymentRecipient(
+ *     "aleox1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u",
+ * );
+ * console.log(recipient.recipientRequirement); // "public"
  */
 export function parsePaymentRecipient(
     input: PaymentRecipientInput,
@@ -129,14 +213,30 @@ export function parsePaymentRecipient(
     });
 }
 
-/** Encode ARC-0031 by inserting x after aleo, preserving the v1 checksum. */
+/**
+ * Encodes an exchange recipient by inserting x after aleo without changing its checksum.
+ *
+ * Validates the input locally, including its recovered group point. Applying the
+ * encoder to an existing exchange recipient returns the same spelling. No
+ * network, signing, or proving operations are performed.
+ *
+ * @param input Valid v1 address, exchange address, or stored recipient to encode.
+ * @returns The lowercase ARC-0031 exchange address for the same account.
+ * @throws PaymentRecipientError If input validation fails.
+ *
+ * @example
+ * import { encodeExchangeAddress } from "@provablehq/sdk/mainnet.js";
+ * const exchangeAddress = encodeExchangeAddress(
+ *     "aleo1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u",
+ * );
+ */
 export function encodeExchangeAddress(input: PaymentRecipientInput): string {
     const { canonicalAddress } = parsePaymentRecipient(input);
     return canonicalAddress.slice(0, 4) + "x" + canonicalAddress.slice(4);
 }
 
 /**
- * Resolve a payment instruction to a canonical chain input, checking delivery.
+ * Resolves a payment instruction to a canonical chain input after checking delivery.
  *
  * `delivery` describes the actual recipient output, independently of source
  * funds and fee visibility. For custom tokens, routers, bridges, and swaps the
@@ -146,7 +246,21 @@ export function encodeExchangeAddress(input: PaymentRecipientInput): string {
  *
  * Keep the PaymentRecipient in application state; the returned bare address
  * carries no instruction. Generic execution/proving APIs do not apply this
- * policy automatically or rewrite marked literals.
+ * policy automatically or rewrite marked literals. Validation runs locally;
+ * the function does not inspect program code, query the network, sign, or prove.
+ *
+ * @param input Payment address or stored recipient whose instruction must be enforced.
+ * @param delivery Actual recipient delivery established from the selected deployment and route. Pass "unknown" when it cannot be established.
+ * @returns The canonical aleo1 chain input if delivery satisfies the recipient's requirement.
+ * @throws PaymentRecipientError If input is invalid, delivery is invalid, or public-only delivery is private or unknown.
+ *
+ * @example
+ * import { parsePaymentRecipient, resolvePaymentRecipient } from "@provablehq/sdk/mainnet.js";
+ * const recipient = parsePaymentRecipient(
+ *     "aleox1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u",
+ * );
+ * // Known delivery of credits.aleo/transfer_private_to_public.
+ * const chainAddress = resolvePaymentRecipient(recipient, "public");
  */
 export function resolvePaymentRecipient(
     input: PaymentRecipientInput,
