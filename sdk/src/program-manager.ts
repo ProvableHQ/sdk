@@ -56,6 +56,8 @@ import {
 
 import { logAndThrow } from "./utils/utils.js";
 import { ExternalSigningOptions } from "./models/external-signing.js";
+import { resolvePaymentRecipient } from "./payment-recipient.js";
+import type { PaymentDelivery, PaymentRecipientInput } from "./payment-recipient.js";
 
 /**
  * Represents the options for deploying and upgrading a transaction in the Aleo network.
@@ -3424,7 +3426,7 @@ class ProgramManager {
      * Build a transaction to transfer credits to another account for later submission to the Aleo network
      *
      * @param {number} amount The amount of credits to transfer
-     * @param {string} recipient The recipient of the transfer
+     * @param {PaymentRecipientInput} recipient An aleo1 or ARC-0031 aleox1 address, or a parsed payment recipient. Exchange recipients require public delivery.
      * @param {string} transferType The type of transfer to perform - options: 'private', 'privateToPublic', 'public', 'publicToPrivate'
      * @param {number} priorityFee The optional priority fee to be paid for the transaction
      * @param {boolean} privateFee Use a private record to pay the fee. If false this will use the account's public credit balance
@@ -3457,7 +3459,7 @@ class ProgramManager {
      */
     async buildTransferTransaction(
         amount: number,
-        recipient: string,
+        recipient: PaymentRecipientInput,
         transferType: string,
         priorityFee: number,
         privateFee: boolean,
@@ -3469,6 +3471,9 @@ class ProgramManager {
     ): Promise<Transaction> {
         // Validate the transfer type
         transferType = <string>validateTransferType(transferType);
+        // Enforce recipient delivery before key lookup, record selection, or proving.
+        // Resolve once so later awaits cannot mutate a caller-owned recipient object.
+        const recipientAddress = resolveCreditsTransferRecipient(recipient, transferType);
 
         // Get the private key from the account if it is not provided in the parameters
         let executionPrivateKey = privateKey;
@@ -3547,7 +3552,7 @@ class ProgramManager {
         return await WasmProgramManager.buildTransferTransaction(
             executionPrivateKey,
             amount,
-            recipient,
+            recipientAddress,
             transferType,
             amountRecord,
             priorityFee,
@@ -3565,7 +3570,7 @@ class ProgramManager {
      * Build a transfer_public transaction to transfer credits to another account for later submission to the Aleo network
      *
      * @param {number} amount The amount of credits to transfer
-     * @param {string} recipient The recipient of the transfer
+     * @param {PaymentRecipientInput} recipient An aleo1 or ARC-0031 aleox1 address, or a parsed payment recipient. Exchange recipients require public delivery.
      * @param {number} priorityFee The optional priority fee to be paid for the transfer
      * @param {PrivateKey | undefined} privateKey Optional private key to use for the transfer transaction
      * @param {OfflineQuery | undefined} offlineQuery Optional offline query if creating transactions in an offline environment
@@ -3593,7 +3598,7 @@ class ProgramManager {
      */
     async buildTransferPublicTransaction(
         amount: number,
-        recipient: string,
+        recipient: PaymentRecipientInput,
         priorityFee: number,
         privateKey?: PrivateKey,
         offlineQuery?: OfflineQuery,
@@ -3616,7 +3621,7 @@ class ProgramManager {
      * Build a transfer_public_as_signer transaction to transfer credits to another account for later submission to the Aleo network
      *
      * @param {number} amount The amount of credits to transfer
-     * @param {string} recipient The recipient of the transfer
+     * @param {PaymentRecipientInput} recipient An aleo1 or ARC-0031 aleox1 address, or a parsed payment recipient. Exchange recipients require public delivery.
      * @param {number} priorityFee The optional priority fee to be paid for the transfer
      * @param {PrivateKey | undefined} privateKey Optional private key to use for the transfer transaction
      * @param {OfflineQuery | undefined} offlineQuery Optional offline query if creating transactions in an offline environment
@@ -3644,7 +3649,7 @@ class ProgramManager {
      */
     async buildTransferPublicAsSignerTransaction(
         amount: number,
-        recipient: string,
+        recipient: PaymentRecipientInput,
         priorityFee: number,
         privateKey?: PrivateKey,
         offlineQuery?: OfflineQuery,
@@ -3652,7 +3657,7 @@ class ProgramManager {
         return this.buildTransferTransaction(
             amount,
             recipient,
-            "public",
+            "public_as_signer",
             priorityFee,
             false,
             undefined,
@@ -3667,7 +3672,7 @@ class ProgramManager {
      * Transfer credits to another account
      *
      * @param {number} amount The amount of credits to transfer
-     * @param {string} recipient The recipient of the transfer
+     * @param {PaymentRecipientInput} recipient An aleo1 or ARC-0031 aleox1 address, or a parsed payment recipient. Exchange recipients require public delivery.
      * @param {string} transferType The type of transfer to perform - options: 'private', 'privateToPublic', 'public', 'publicToPrivate'
      * @param {number} priorityFee The optional priority fee to be paid for the transfer
      * @param {boolean} privateFee Use a private record to pay the fee. If false this will use the account's public credit balance
@@ -3699,7 +3704,7 @@ class ProgramManager {
      */
     async transfer(
         amount: number,
-        recipient: string,
+        recipient: PaymentRecipientInput,
         transferType: string,
         priorityFee: number,
         privateFee: boolean,
@@ -5100,6 +5105,40 @@ class ProgramManager {
         );
     }
 
+}
+
+// Unmarked string recipients retain the existing chain-literal validation path.
+// Structured recipients always retain and enforce their explicit delivery requirement.
+function resolveCreditsTransferRecipient(recipient: PaymentRecipientInput, transferType: string): string {
+    if (typeof recipient === "string" && !/^aleox/i.test(recipient.trim())) {
+        return recipient;
+    }
+    // Match actual credits function semantics, independently of exported mutable
+    // transfer-type Sets or caller-supplied token/interface metadata.
+    let delivery: PaymentDelivery = "unknown";
+    switch (transferType) {
+        case "public":
+        case "transfer_public":
+        case "transferPublic":
+        case "private_to_public":
+        case "privateToPublic":
+        case "transfer_private_to_public":
+        case "transferPrivateToPublic":
+        case "public_as_signer":
+        case "transfer_public_as_signer":
+        case "transferPublicAsSigner":
+            delivery = "public";
+            break;
+        case "private":
+        case "transfer_private":
+        case "transferPrivate":
+        case "public_to_private":
+        case "publicToPrivate":
+        case "transfer_public_to_private":
+        case "transferPublicToPrivate":
+            delivery = "private";
+    }
+    return resolvePaymentRecipient(recipient, delivery);
 }
 
 // Ensure the transfer type requires an amount record
