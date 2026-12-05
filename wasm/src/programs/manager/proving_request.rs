@@ -53,9 +53,12 @@ impl ProgramManager {
     /// @param priority_fee_credits The optional priority fee to be paid for the transaction
     /// @param fee_record The record to spend the fee from
     /// @param imports The imports to the program in the format {"programname.aleo":"aleo instructions source code"}.
-    /// @param url The url of the Aleo network node to send the transaction to
     /// @param broadcast (optional) Flag to indicate if the transaction should be broadcast
-    /// @returns {Authorization}
+    /// @param block_height (optional) The latest block height of the network the request targets.
+    /// The base fee is priced at the consensus version active at this height. If omitted, the
+    /// latest consensus version known to the SDK is used, which can differ from what the network
+    /// charges while a consensus upgrade is pending activation.
+    /// @returns {ProvingRequest}
     #[wasm_bindgen(js_name = buildProvingRequest)]
     #[allow(clippy::too_many_arguments)]
     pub async fn proving_request(
@@ -72,6 +75,7 @@ impl ProgramManager {
         edition: Option<u16>,
         use_fee_master: bool,
         program_imports: Option<ProgramImports>,
+        block_height: Option<u32>,
     ) -> Result<ProvingRequest, String> {
         log(&format!("Creating proving request for {function_name}"));
         let edition = edition.unwrap_or(1);
@@ -99,8 +103,16 @@ impl ProgramManager {
             // authorization. Reuse the already-resolved process directly so a
             // prepared context never needs to copy all import sources through
             // JavaScript and build a second process for fee estimation.
+            //
+            // This fee is actually paid, so price it at the consensus version
+            // the network is running rather than the newest one this build
+            // knows about; the two differ until an upgrade activates.
+            let consensus_version = match block_height {
+                Some(height) => <CurrentNetwork as Network>::CONSENSUS_VERSION(height).map_err(|e| e.to_string())?,
+                None => ConsensusVersion::latest(),
+            };
             let (base_fee_microcredits, _) =
-                execution_cost_for_authorization(process, &authorization, ConsensusVersion::latest())
+                execution_cost_for_authorization(process, &authorization, consensus_version)
                     .map_err(|e| e.to_string())?;
             let execution_id = authorization.to_execution_id().map_err(|e| e.to_string())?;
 
