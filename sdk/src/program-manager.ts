@@ -3622,6 +3622,10 @@ class ProgramManager {
      * Spends the signer's public credits and pays fees publicly. Fetches missing
      * keys and inclusion state, signs, and proves locally without broadcasting.
      *
+     * This method uses the transfer_public_as_signer keys. Earlier releases built a
+     * transfer_public transaction here, so an OfflineKeyProvider that only holds
+     * transfer_public keys must also call insertTransferPublicAsSignerKeys().
+     *
      * @param {number} amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
      * @param {PaymentRecipientInput} recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
      * @param {number} priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
