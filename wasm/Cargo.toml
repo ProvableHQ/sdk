@@ -22,14 +22,13 @@ crate-type = [ "cdylib", "rlib" ]
 doctest = false
 
 [dependencies.snarkvm-algorithms]
-version = "4.13.1"
+version = "5.0.0"
 
 [dependencies.snarkvm-circuit-network]
-version = "4.13.1"
-features = ["wasm"]
+version = "5.0.0"
 
 [dependencies.snarkvm-console]
-version = "4.13.1"
+version = "5.0.0"
 default-features = false
 features = [
     "account",
@@ -42,31 +41,29 @@ features = [
 ]
 
 [dependencies.snarkvm-ledger-block]
-version = "4.13.1"
-features = ["wasm"]
+version = "5.0.0"
 
 [dependencies.snarkvm-ledger-query]
-version = "4.13.1"
-features = ["async", "wasm"]
+version = "5.0.0"
+features = ["async"]
 
 [dependencies.snarkvm-ledger-store]
-version = "4.13.1"
+version = "5.0.0"
 
 [dependencies.snarkvm-parameters]
-version = "4.13.1"
+version = "5.0.0"
 default-features = false
 features = ["wasm"]
 
 [dependencies.snarkvm-synthesizer-program]
-version = "4.13.1"
-features = ["wasm"]
+version = "5.0.0"
 
 [dependencies.snarkvm-synthesizer]
-version = "4.13.1"
+version = "5.0.0"
 features = ["async", "wasm"]
 
 [dependencies.snarkvm-wasm]
-version = "4.13.1"
+version = "5.0.0"
 features = ["fields", "utilities"]
 
 [dependencies.anyhow]
@@ -143,12 +140,17 @@ features = [
     "Window",
 ]
 
+# `TestRng` is behind `test-helpers` since snarkVM 5.0.0. Enabled for tests only.
+[dev-dependencies.snarkvm-console]
+version = "5.0.0"
+default-features = false
+features = [ "test-helpers" ]
+
 [dev-dependencies.wasm-bindgen-test]
 version = "0.3.79"
 
 [features]
-default = [ "serial", "browser" ]
-serial = [ "snarkvm-console/serial", "snarkvm-synthesizer/serial", "snarkvm-ledger-query/serial", "snarkvm-ledger-block/serial", "snarkvm-ledger-store/serial" ]
+default = [ "browser" ]
 browser = [ ]
 testnet = [ ]
 mainnet = [ ]

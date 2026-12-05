@@ -79,7 +79,7 @@
 //!
 //! #### Build Instructions
 //! ```bash
-//! wasm-pack build --release --target nodejs -- --features "serial" --no-default-features
+//! wasm-pack build --release --target nodejs -- --no-default-features
 //! ```
 //!
 //! ### 2. Single-Threaded browser module
@@ -311,13 +311,47 @@ use types::native;
 #[cfg(not(test))]
 #[wasm_bindgen(start)]
 pub fn install_panic_hook() {
-    console_error_panic_hook::set_once();
+    set_panic_hook();
+}
+
+#[cfg(not(test))]
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = console, js_name = "error")]
+    fn console_error(s: &str);
+}
+
+// Since snarkVM 5.0.0 a VM halt (e.g. a failed assertion or a division by
+// zero) panics with a `VmHalt` payload instead of a string. Panic hooks only
+// format `String` and `&str` payloads, so `console_error_panic_hook` alone
+// would report the location of a halt without its message. This hook prints
+// halts in the same shape as any other panic and defers to
+// `console_error_panic_hook` for everything else.
+//
+// It must be set before the first halt: snarkVM wraps whichever hook is
+// present then, and forwards uncaught halts to it.
+#[cfg(not(test))]
+fn set_panic_hook() {
+    static SET_HOOK: std::sync::Once = std::sync::Once::new();
+    SET_HOOK.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            let Some(halt) = info.payload().downcast_ref::<snarkvm_wasm::utilities::VmHalt>() else {
+                return console_error_panic_hook::hook(info);
+            };
+            let location = info.location().map_or_else(|| "an unknown location".to_string(), ToString::to_string);
+            let stack = js_sys::Reflect::get(&js_sys::Error::new(""), &JsValue::from_str("stack"))
+                .ok()
+                .and_then(|stack| stack.as_string())
+                .unwrap_or_default();
+            console_error(&format!("panicked at {location}:\n{halt}\n\nStack:\n\n{stack}\n\n"));
+        }));
+    });
 }
 
 #[cfg(not(test))]
 #[wasm_bindgen(js_name = "initThreadPool")]
 pub async fn init_thread_pool(url: web_sys::Url, num_threads: usize) -> Result<(), JsValue> {
-    console_error_panic_hook::set_once();
+    set_panic_hook();
 
     thread_pool::ThreadPool::builder().url(url).num_threads(num_threads).build_global().await?;
 
