@@ -3432,18 +3432,18 @@ class ProgramManager {
      * and proves locally. The caller submits the resulting transaction separately.
      * Public-only recipients are checked before any asynchronous preparation.
      *
-     * @param amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
-     * @param recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
-     * @param transferType Explicit funding and delivery mode: "private", "privateToPublic", "public", "publicToPrivate", or "public_as_signer", including supported aliases. Incompatible delivery is refused rather than changed.
-     * @param priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
-     * @param privateFee Selects a private fee record when true or the sender's public credits balance when false, independently of recipient delivery.
-     * @param recordSearchParams Optional record filters. Defaults to the record provider's search behavior.
-     * @param amountRecord Optional private funding record. Defaults to provider selection when required; ignored for public funding.
-     * @param feeRecord Optional private fee record. Defaults to provider selection when privateFee is true; ignored otherwise.
-     * @param privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
-     * @param offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
-     * @returns A proved transaction ready for submission to the Aleo network.
-     * @throws PaymentRecipientError If a marked or stored recipient is invalid or requires incompatible delivery.
+     * @param {number} amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
+     * @param {PaymentRecipientInput} recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
+     * @param {string} transferType Explicit funding and delivery mode: "private", "privateToPublic", "public", "publicToPrivate", or "public_as_signer", including supported aliases. Incompatible delivery is refused rather than changed.
+     * @param {number} priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
+     * @param {boolean} privateFee Selects a private fee record when true or the sender's public credits balance when false, independently of recipient delivery.
+     * @param {RecordSearchParams | undefined} recordSearchParams Optional record filters. Defaults to the record provider's search behavior.
+     * @param {RecordPlaintext | string} amountRecord Optional private funding record. Defaults to provider selection when required; ignored for public funding.
+     * @param {RecordPlaintext | string} feeRecord Optional private fee record. Defaults to provider selection when privateFee is true; ignored otherwise.
+     * @param {PrivateKey | undefined} privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
+     * @param {OfflineQuery | undefined} offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
+     * @returns {Promise<Transaction>} A proved transaction ready for submission to the Aleo network.
+     * @throws {PaymentRecipientError} If a marked or stored recipient is invalid or requires incompatible delivery.
      * @throws If the transfer type, signing key, funding records, fee records, or proving inputs are unavailable or invalid.
      *
      * @example
@@ -3575,13 +3575,13 @@ class ProgramManager {
      * Spends public credits and pays fees publicly. Fetches missing keys and
      * inclusion state, signs, and proves locally without broadcasting.
      *
-     * @param amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
-     * @param recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
-     * @param priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
-     * @param privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
-     * @param offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
-     * @returns A proved public-transfer transaction ready for submission.
-     * @throws PaymentRecipientError If the marked or stored recipient is invalid.
+     * @param {number} amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
+     * @param {PaymentRecipientInput} recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
+     * @param {number} priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
+     * @param {PrivateKey | undefined} privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
+     * @param {OfflineQuery | undefined} offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
+     * @returns {Promise<Transaction>} A proved public-transfer transaction ready for submission.
+     * @throws {PaymentRecipientError} If the marked or stored recipient is invalid.
      * @throws If the signing key, public funds, keys, or proving inputs are unavailable or invalid.
      *
      * @example
@@ -3622,13 +3622,13 @@ class ProgramManager {
      * Spends the signer's public credits and pays fees publicly. Fetches missing
      * keys and inclusion state, signs, and proves locally without broadcasting.
      *
-     * @param amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
-     * @param recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
-     * @param priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
-     * @param privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
-     * @param offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
-     * @returns A proved public-as-signer transaction ready for submission.
-     * @throws PaymentRecipientError If the marked or stored recipient is invalid.
+     * @param {number} amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
+     * @param {PaymentRecipientInput} recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
+     * @param {number} priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
+     * @param {PrivateKey | undefined} privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
+     * @param {OfflineQuery | undefined} offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
+     * @returns {Promise<Transaction>} A proved public-as-signer transaction ready for submission.
+     * @throws {PaymentRecipientError} If the marked or stored recipient is invalid.
      * @throws If the signing key, public funds, keys, or proving inputs are unavailable or invalid.
      *
      * @example
@@ -3671,18 +3671,18 @@ class ProgramManager {
      * recipients are checked before preparation; submission does not guarantee
      * on-chain acceptance.
      *
-     * @param amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
-     * @param recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
-     * @param transferType Explicit funding and delivery mode: "private", "privateToPublic", "public", "publicToPrivate", or "public_as_signer", including supported aliases. Incompatible delivery is refused rather than changed.
-     * @param priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
-     * @param privateFee Selects a private fee record when true or the sender's public credits balance when false, independently of recipient delivery.
-     * @param recordSearchParams Optional record filters. Defaults to the record provider's search behavior.
-     * @param amountRecord Optional private funding record. Defaults to provider selection when required; ignored for public funding.
-     * @param feeRecord Optional private fee record. Defaults to provider selection when privateFee is true; ignored otherwise.
-     * @param privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
-     * @param offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
-     * @returns The submitted transaction ID for subsequent status checks.
-     * @throws PaymentRecipientError If a marked or stored recipient is invalid or requires incompatible delivery.
+     * @param {number} amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
+     * @param {PaymentRecipientInput} recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
+     * @param {string} transferType Explicit funding and delivery mode: "private", "privateToPublic", "public", "publicToPrivate", or "public_as_signer", including supported aliases. Incompatible delivery is refused rather than changed.
+     * @param {number} priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
+     * @param {boolean} privateFee Selects a private fee record when true or the sender's public credits balance when false, independently of recipient delivery.
+     * @param {RecordSearchParams | undefined} recordSearchParams Optional record filters. Defaults to the record provider's search behavior.
+     * @param {RecordPlaintext | string} amountRecord Optional private funding record. Defaults to provider selection when required; ignored for public funding.
+     * @param {RecordPlaintext | string} feeRecord Optional private fee record. Defaults to provider selection when privateFee is true; ignored otherwise.
+     * @param {PrivateKey | undefined} privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
+     * @param {OfflineQuery | undefined} offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
+     * @returns {Promise<string>} The submitted transaction ID for subsequent status checks.
+     * @throws {PaymentRecipientError} If a marked or stored recipient is invalid or requires incompatible delivery.
      * @throws If funding, signing, proving, the public-fee balance check, or network submission fails.
      *
      * @example
@@ -5124,6 +5124,7 @@ function resolveCreditsTransferRecipient(
         case "public_as_signer":
         case "transfer_public_as_signer":
         case "transferPublicAsSigner":
+        case "publicAsSigner":
             delivery = "public";
             break;
         case "private":

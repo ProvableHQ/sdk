@@ -93,6 +93,7 @@ describe("ARC-0031 credits transfer boundary", () => {
         "public_as_signer",
         "transfer_public_as_signer",
         "transferPublicAsSigner",
+        "publicAsSigner",
     ]) {
         for (const privateFee of [false, true]) {
             it(`passes canonical input to ${method} with ${privateFee ? "private" : "public"} fees`, async () => {
