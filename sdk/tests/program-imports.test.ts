@@ -1857,7 +1857,7 @@ constructor:
             });
             const estimateFeeStub = sinon.stub(ProgramManagerBase, "estimateExecutionFee").returns(1n);
             sinon.stub(pm, "getCreditsRecord").resolves({} as any);
-            sinon.stub(ProgramManagerBase, "buildProvingRequest").resolves({} as any);
+            sinon.stub(ProgramManagerBase, "buildProvingRequestAtHeight").resolves({} as any);
 
             try {
                 await pm.provingRequest({
@@ -1908,7 +1908,7 @@ constructor:
             });
             sinon.stub(ProgramManagerBase, "estimateExecutionFee").returns(1n);
             sinon.stub(pm, "getCreditsRecord").resolves({} as any);
-            sinon.stub(ProgramManagerBase, "buildProvingRequest").resolves({} as any);
+            sinon.stub(ProgramManagerBase, "buildProvingRequestAtHeight").resolves({} as any);
 
             // A prepared process is passed directly to both fee estimation and
             // request building, so import source strings never cross back into
@@ -1936,6 +1936,78 @@ constructor:
                 programNamesSpy.restore();
                 preparedProgram.free();
             }
+        });
+
+        describe("proving request fee consensus version", () => {
+            async function buildWithHeightStub(
+                stubHeight: (pm: ProgramManager) => sinon.SinonStub,
+                useFeeMaster: boolean,
+            ) {
+                const keyProvider = createMockKeyProvider();
+                const pm = new ProgramManager("https://edge.provable.com/api/v2", keyProvider);
+
+                const preparedProgram = await pm.prepareProgram({
+                    programName: "double_test.aleo",
+                    functionName: "double_it",
+                    programSource: DOUBLE_PROGRAM,
+                    programImports: {
+                        "multiply_test.aleo": MULTIPLY_PROGRAM,
+                    },
+                    edition: 1,
+                });
+                const heightStub = stubHeight(pm);
+                const buildStub = sinon.stub(ProgramManagerBase, "buildProvingRequestAtHeight").resolves({} as any);
+
+                try {
+                    await pm.provingRequest({
+                        programName: "double_test.aleo",
+                        functionName: "double_it",
+                        inputs: ["5u32"],
+                        priorityFee: 0,
+                        privateFee: false,
+                        privateKey: new PrivateKey(),
+                        broadcast: false,
+                        unchecked: true,
+                        useFeeMaster,
+                        preparedProgram,
+                    });
+                } finally {
+                    preparedProgram.free();
+                }
+                return { heightStub, buildStub };
+            }
+
+            it("should price the fee at the latest block height", async () => {
+                const { heightStub, buildStub } = await buildWithHeightStub(
+                    (pm) => sinon.stub(pm.networkClient, "getLatestHeight").resolves(1234),
+                    false,
+                );
+
+                expect(heightStub.calledOnce).to.equal(true);
+                expect(buildStub.calledOnce).to.equal(true);
+                expect(buildStub.firstCall.args[13]).to.equal(1234);
+            });
+
+            it("should fall back to the latest consensus version when the height is unavailable", async () => {
+                const { heightStub, buildStub } = await buildWithHeightStub(
+                    (pm) => sinon.stub(pm.networkClient, "getLatestHeight").rejects(new Error("offline")),
+                    false,
+                );
+
+                expect(heightStub.calledOnce).to.equal(true);
+                expect(buildStub.calledOnce).to.equal(true);
+                expect(buildStub.firstCall.args[13]).to.equal(undefined);
+            });
+
+            it("should not fetch the block height when the fee master pays the fee", async () => {
+                const { heightStub, buildStub } = await buildWithHeightStub(
+                    (pm) => sinon.stub(pm.networkClient, "getLatestHeight").resolves(1234),
+                    true,
+                );
+
+                expect(heightStub.callCount).to.equal(0);
+                expect(buildStub.firstCall.args[13]).to.equal(undefined);
+            });
         });
 
         it("should reject preparing a function that does not exist", async () => {

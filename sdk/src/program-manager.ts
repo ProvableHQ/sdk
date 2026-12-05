@@ -2804,9 +2804,24 @@ class ProgramManager {
             // Auto-convert bare string inputs to field elements where the function expects field type.
             const preparedInputs = this.prepareInputs(program, functionName, inputs);
 
+            // The base fee is paid, not estimated, so price it at the consensus version the
+            // network is currently running. If the height can't be fetched (e.g. offline use),
+            // the WASM falls back to the latest consensus version it knows about, which is
+            // what `buildProvingRequest` always does.
+            let blockHeight: number | undefined = undefined;
+            if (!useFeeMaster) {
+                try {
+                    blockHeight = await this.networkClient.getLatestHeight();
+                } catch (e: any) {
+                    console.warn(
+                        `Unable to fetch the latest block height, pricing the fee at the latest known consensus version: ${e.message}`,
+                    );
+                }
+            }
+
             // Build and return the `ProvingRequest`.
             return await withPreparedContextWasm(preparedCall?.context, () =>
-                WasmProgramManager.buildProvingRequest(
+                WasmProgramManager.buildProvingRequestAtHeight(
                     executionPrivateKey,
                     program,
                     functionName,
@@ -2820,6 +2835,7 @@ class ProgramManager {
                     edition,
                     useFeeMaster,
                     hasPreparedContext ? builder : hasImports ? builder.clone() : undefined,
+                    blockHeight,
                 ));
         }
     }
