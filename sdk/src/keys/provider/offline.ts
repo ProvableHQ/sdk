@@ -430,6 +430,14 @@ class OfflineKeyProvider implements FunctionKeyProvider {
         } else if (PUBLIC_TRANSFER.has(visibility)) {
             return this.functionKeys(OfflineSearchParams.transferPublicKeyParams());
         } else if (PUBLIC_TRANSFER_AS_SIGNER.has(visibility)) {
+            const locator = CREDITS_PROGRAM_KEYS.transfer_public_as_signer.locator;
+            if (!this.cache.has(locator)) {
+                // transfer_public_as_signer has its own keys; transfer_public keys cannot stand in for them.
+                return Promise.reject(new Error(
+                    `Keys not found in cache for ${locator}. transfer_public_as_signer needs its own proving key: ` +
+                    `insert it with insertTransferPublicAsSignerKeys(). Keys inserted with insertTransferPublicKeys() only cover transfer_public.`,
+                ));
+            }
             return this.functionKeys(OfflineSearchParams.transferPublicAsSignerKeyParams());
         } else if (PUBLIC_TO_PRIVATE_TRANSFER.has(visibility)) {
             return this.functionKeys(OfflineSearchParams.transferPublicToPrivateKeyParams());

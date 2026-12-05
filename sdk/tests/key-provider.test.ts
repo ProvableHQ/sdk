@@ -943,3 +943,31 @@ describe("OfflineKeyProvider transfer_public_as_signer keys", () => {
         expect(failure).instanceof(Error);
     });
 });
+
+describe("OfflineKeyProvider missing transfer_public_as_signer keys", () => {
+    it("points callers to insertTransferPublicAsSignerKeys when the keys were never inserted", async () => {
+        const provider = new OfflineKeyProvider();
+        let failure: unknown;
+        try {
+            await provider.transferKeys("public_as_signer");
+        } catch (e) {
+            failure = e;
+        }
+        expect(failure).instanceof(Error);
+        const message = (failure as Error).message;
+        expect(message).to.include("Keys not found in cache for credits.aleo/transfer_public_as_signer");
+        expect(message).to.include("insertTransferPublicAsSignerKeys()");
+    });
+
+    it("keeps the plain cache-miss message for other transfer functions", async () => {
+        const provider = new OfflineKeyProvider();
+        let failure: unknown;
+        try {
+            await provider.transferKeys("public");
+        } catch (e) {
+            failure = e;
+        }
+        expect(failure).instanceof(Error);
+        expect((failure as Error).message).to.equal("Keys not found in cache for credits.aleo/transfer_public");
+    });
+});
