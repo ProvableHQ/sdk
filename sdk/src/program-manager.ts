@@ -2801,7 +2801,8 @@ class ProgramManager {
 
             // The base fee is paid, not estimated, so price it at the consensus version the
             // network is currently running. If the height can't be fetched (e.g. offline use),
-            // the WASM falls back to the latest consensus version it knows about.
+            // the WASM falls back to the latest consensus version it knows about, which is
+            // what `buildProvingRequest` always does.
             let blockHeight: number | undefined = undefined;
             if (!useFeeMaster) {
                 try {
@@ -2815,7 +2816,7 @@ class ProgramManager {
 
             // Build and return the `ProvingRequest`.
             return await withPreparedContextWasm(preparedCall?.context, () =>
-                WasmProgramManager.buildProvingRequest(
+                WasmProgramManager.buildProvingRequestAtHeight(
                     executionPrivateKey,
                     program,
                     functionName,

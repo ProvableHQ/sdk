@@ -1857,7 +1857,7 @@ constructor:
             });
             const estimateFeeStub = sinon.stub(ProgramManagerBase, "estimateExecutionFee").returns(1n);
             sinon.stub(pm, "getCreditsRecord").resolves({} as any);
-            sinon.stub(ProgramManagerBase, "buildProvingRequest").resolves({} as any);
+            sinon.stub(ProgramManagerBase, "buildProvingRequestAtHeight").resolves({} as any);
 
             try {
                 await pm.provingRequest({
@@ -1908,7 +1908,7 @@ constructor:
             });
             sinon.stub(ProgramManagerBase, "estimateExecutionFee").returns(1n);
             sinon.stub(pm, "getCreditsRecord").resolves({} as any);
-            sinon.stub(ProgramManagerBase, "buildProvingRequest").resolves({} as any);
+            sinon.stub(ProgramManagerBase, "buildProvingRequestAtHeight").resolves({} as any);
 
             // A prepared process is passed directly to both fee estimation and
             // request building, so import source strings never cross back into
@@ -1956,7 +1956,7 @@ constructor:
                     edition: 1,
                 });
                 const heightStub = stubHeight(pm);
-                const buildStub = sinon.stub(ProgramManagerBase, "buildProvingRequest").resolves({} as any);
+                const buildStub = sinon.stub(ProgramManagerBase, "buildProvingRequestAtHeight").resolves({} as any);
 
                 try {
                     await pm.provingRequest({
