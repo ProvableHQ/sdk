@@ -340,6 +340,8 @@ class OfflineKeyProvider implements FunctionKeyProvider {
                 return provingKey.isTransferPrivateToPublicProver() && verifyingKey.isTransferPrivateToPublicVerifier();
             case CREDITS_PROGRAM_KEYS.transfer_public.locator:
                 return provingKey.isTransferPublicProver() && verifyingKey.isTransferPublicVerifier();
+            case CREDITS_PROGRAM_KEYS.transfer_public_as_signer.locator:
+                return provingKey.isTransferPublicAsSignerProver() && verifyingKey.isTransferPublicAsSignerVerifier();
             case CREDITS_PROGRAM_KEYS.transfer_public_to_private.locator:
                 return provingKey.isTransferPublicToPrivateProver() && verifyingKey.isTransferPublicToPrivateVerifier();
             case CREDITS_PROGRAM_KEYS.unbond_public.locator:
@@ -607,6 +609,21 @@ class OfflineKeyProvider implements FunctionKeyProvider {
             this.cache.set(CREDITS_PROGRAM_KEYS.transfer_public.locator, [provingKey.toBytes(), VerifyingKey.transferPublicVerifier().toBytes()]);
         } else {
             throw new Error("Attempted to insert invalid proving keys for transfer_public");
+        }
+    }
+
+    /**
+     * Insert the proving and verifying keys for the transfer_public_as_signer function into the cache. Only the proving
+     * key needs to be inserted, the verifying key is automatically inserted by the SDK. This function will automatically
+     * check that the keys match the expected checksum for transfer_public_as_signer before inserting them into the cache.
+     *
+     * @param provingKey
+     */
+    insertTransferPublicAsSignerKeys(provingKey: ProvingKey) {
+        if (provingKey.isTransferPublicAsSignerProver()) {
+            this.cache.set(CREDITS_PROGRAM_KEYS.transfer_public_as_signer.locator, [provingKey.toBytes(), VerifyingKey.transferPublicAsSignerVerifier().toBytes()]);
+        } else {
+            throw new Error("Attempted to insert invalid proving keys for transfer_public_as_signer");
         }
     }
 

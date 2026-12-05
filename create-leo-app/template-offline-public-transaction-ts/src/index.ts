@@ -68,7 +68,7 @@ async function buildTransferPublicTxOffline(recipientAddress: Address, amount: n
 
     // Build tne transfer_public transaction offline
     console.log("Building transfer transaction offline");
-    return programManager.buildTransferPublicAsSignerTransaction(
+    return programManager.buildTransferPublicTransaction(
         amount,
         recipientAddress.to_string(),
         0.28,
