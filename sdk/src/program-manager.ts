@@ -56,11 +56,6 @@ import {
 
 import { logAndThrow } from "./utils/utils.js";
 import { ExternalSigningOptions } from "./models/external-signing.js";
-import { resolvePaymentRecipient } from "./payment-recipient.js";
-import type {
-    PaymentDelivery,
-    PaymentRecipientInput,
-} from "./payment-recipient.js";
 
 /**
  * Represents the options for deploying and upgrading a transaction in the Aleo network.
@@ -3426,40 +3421,43 @@ class ProgramManager {
     }
 
     /**
-     * Builds a credits payment transaction with recipient delivery enforcement.
+     * Build a transaction to transfer credits to another account for later submission to the Aleo network
      *
-     * Fetches missing keys and inclusion state, selects required records, signs,
-     * and proves locally. The caller submits the resulting transaction separately.
-     * Public-only recipients are checked before any asynchronous preparation.
-     *
-     * @param {number} amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
-     * @param {PaymentRecipientInput} recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
-     * @param {string} transferType Explicit funding and delivery mode: "private", "privateToPublic", "public", "publicToPrivate", or "public_as_signer", including supported aliases. Incompatible delivery is refused rather than changed.
-     * @param {number} priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
-     * @param {boolean} privateFee Selects a private fee record when true or the sender's public credits balance when false, independently of recipient delivery.
-     * @param {RecordSearchParams | undefined} recordSearchParams Optional record filters. Defaults to the record provider's search behavior.
-     * @param {RecordPlaintext | string} amountRecord Optional private funding record. Defaults to provider selection when required; ignored for public funding.
-     * @param {RecordPlaintext | string} feeRecord Optional private fee record. Defaults to provider selection when privateFee is true; ignored otherwise.
-     * @param {PrivateKey | undefined} privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
-     * @param {OfflineQuery | undefined} offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
-     * @returns {Promise<Transaction>} A proved transaction ready for submission to the Aleo network.
-     * @throws {PaymentRecipientError} If a marked or stored recipient is invalid or requires incompatible delivery.
-     * @throws If the transfer type, signing key, funding records, fee records, or proving inputs are unavailable or invalid.
+     * @param {number} amount The amount of credits to transfer
+     * @param {string} recipient The recipient of the transfer
+     * @param {string} transferType The type of transfer to perform - options: 'private', 'privateToPublic', 'public', 'publicToPrivate'
+     * @param {number} priorityFee The optional priority fee to be paid for the transaction
+     * @param {boolean} privateFee Use a private record to pay the fee. If false this will use the account's public credit balance
+     * @param {RecordSearchParams | undefined} recordSearchParams Optional parameters for finding the amount and fee records for the transfer transaction
+     * @param {RecordPlaintext | string} amountRecord Optional amount record to use for the transfer
+     * @param {RecordPlaintext | string} feeRecord Optional fee record to use for the transfer
+     * @param {PrivateKey | undefined} privateKey Optional private key to use for the transfer transaction
+     * @param {OfflineQuery | undefined} offlineQuery Optional offline query if creating transactions in an offline environment
+     * @returns {Promise<Transaction>} The transaction object
      *
      * @example
-     * import { ProgramManager, parsePaymentRecipient } from "@provablehq/sdk/mainnet.js";
+     * /// Import the mainnet version of the sdk.
+     * import { AleoKeyProvider, ProgramManager, NetworkRecordProvider } from "@provablehq/sdk/mainnet.js";
      *
-     * // The caller supplies a manager configured with a funded account.
-     * async function buildPayment(manager: ProgramManager) {
-     *     const recipient = parsePaymentRecipient(
-     *         "aleox1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u",
-     *     );
-     *     return manager.buildTransferTransaction(1, recipient, "public", 0, false);
-     * }
+     * // Create a new NetworkClient, KeyProvider, and RecordProvider
+     * const keyProvider = new AleoKeyProvider();
+     * const recordProvider = new NetworkRecordProvider(account, networkClient);
+     * keyProvider.useCache(true);
+     *
+     * // Initialize a program manager with the key provider to automatically fetch keys for executions
+     * const programManager = new ProgramManager("https://edge.provable.com/api/v2", keyProvider, recordProvider);
+     * const tx = await programManager.buildTransferTransaction(1, "aleo1rhgdu77hgyqd3xjj8ucu3jj9r2krwz6mnzyd80gncr5fxcwlh5rsvzp9px", "public", 0.2, false);
+     * await programManager.networkClient.submitTransaction(tx.toString());
+     *
+     * // Verify the transaction was successful
+     * setTimeout(async () => {
+     *  const transaction = await programManager.networkClient.getTransaction(tx.id());
+     *  assert(transaction.id() === tx.id());
+     * }, 10000);
      */
     async buildTransferTransaction(
         amount: number,
-        recipient: PaymentRecipientInput,
+        recipient: string,
         transferType: string,
         priorityFee: number,
         privateFee: boolean,
@@ -3471,12 +3469,6 @@ class ProgramManager {
     ): Promise<Transaction> {
         // Validate the transfer type
         transferType = <string>validateTransferType(transferType);
-        // Enforce recipient delivery before key lookup, record selection, or proving.
-        // Resolve once so later awaits cannot mutate a caller-owned recipient object.
-        const recipientAddress = resolveCreditsTransferRecipient(
-            recipient,
-            transferType,
-        );
 
         // Get the private key from the account if it is not provided in the parameters
         let executionPrivateKey = privateKey;
@@ -3555,7 +3547,7 @@ class ProgramManager {
         return await WasmProgramManager.buildTransferTransaction(
             executionPrivateKey,
             amount,
-            recipientAddress,
+            recipient,
             transferType,
             amountRecord,
             priorityFee,
@@ -3570,34 +3562,38 @@ class ProgramManager {
     }
 
     /**
-     * Builds a transfer_public credits payment for later submission.
+     * Build a transfer_public transaction to transfer credits to another account for later submission to the Aleo network
      *
-     * Spends public credits and pays fees publicly. Fetches missing keys and
-     * inclusion state, signs, and proves locally without broadcasting.
-     *
-     * @param {number} amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
-     * @param {PaymentRecipientInput} recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
-     * @param {number} priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
-     * @param {PrivateKey | undefined} privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
-     * @param {OfflineQuery | undefined} offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
-     * @returns {Promise<Transaction>} A proved public-transfer transaction ready for submission.
-     * @throws {PaymentRecipientError} If the marked or stored recipient is invalid.
-     * @throws If the signing key, public funds, keys, or proving inputs are unavailable or invalid.
+     * @param {number} amount The amount of credits to transfer
+     * @param {string} recipient The recipient of the transfer
+     * @param {number} priorityFee The optional priority fee to be paid for the transfer
+     * @param {PrivateKey | undefined} privateKey Optional private key to use for the transfer transaction
+     * @param {OfflineQuery | undefined} offlineQuery Optional offline query if creating transactions in an offline environment
+     * @returns {Promise<Transaction>} The transaction object
      *
      * @example
-     * import { ProgramManager, parsePaymentRecipient } from "@provablehq/sdk/mainnet.js";
+     * /// Import the mainnet version of the sdk.
+     * import { AleoKeyProvider, ProgramManager, NetworkRecordProvider } from "@provablehq/sdk/mainnet.js";
      *
-     * // The caller supplies a manager configured with a funded account.
-     * async function buildPublicPayment(manager: ProgramManager) {
-     *     const recipient = parsePaymentRecipient(
-     *         "aleox1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u",
-     *     );
-     *     return manager.buildTransferPublicTransaction(1, recipient, 0);
-     * }
+     * // Create a new NetworkClient, KeyProvider, and RecordProvider
+     * const keyProvider = new AleoKeyProvider();
+     * const recordProvider = new NetworkRecordProvider(account, networkClient);
+     * keyProvider.useCache(true);
+     *
+     * // Initialize a program manager with the key provider to automatically fetch keys for executions
+     * const programManager = new ProgramManager("https://edge.provable.com/api/v2", keyProvider, recordProvider);
+     * const tx = await programManager.buildTransferPublicTransaction(1, "aleo1rhgdu77hgyqd3xjj8ucu3jj9r2krwz6mnzyd80gncr5fxcwlh5rsvzp9px", 0.2);
+     * await programManager.networkClient.submitTransaction(tx.toString());
+     *
+     * // Verify the transaction was successful
+     * setTimeout(async () => {
+     *  const transaction = await programManager.networkClient.getTransaction(tx.id());
+     *  assert(transaction.id() === tx.id());
+     * }, 10000);
      */
     async buildTransferPublicTransaction(
         amount: number,
-        recipient: PaymentRecipientInput,
+        recipient: string,
         priorityFee: number,
         privateKey?: PrivateKey,
         offlineQuery?: OfflineQuery,
@@ -3617,38 +3613,38 @@ class ProgramManager {
     }
 
     /**
-     * Builds a transfer_public_as_signer credits payment for later submission.
+     * Build a transfer_public_as_signer transaction to transfer credits to another account for later submission to the Aleo network
      *
-     * Spends the signer's public credits and pays fees publicly. Fetches missing
-     * keys and inclusion state, signs, and proves locally without broadcasting.
-     *
-     * This method uses the transfer_public_as_signer keys. Earlier releases built a
-     * transfer_public transaction here, so an OfflineKeyProvider that only holds
-     * transfer_public keys must also call insertTransferPublicAsSignerKeys().
-     *
-     * @param {number} amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
-     * @param {PaymentRecipientInput} recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
-     * @param {number} priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
-     * @param {PrivateKey | undefined} privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
-     * @param {OfflineQuery | undefined} offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
-     * @returns {Promise<Transaction>} A proved public-as-signer transaction ready for submission.
-     * @throws {PaymentRecipientError} If the marked or stored recipient is invalid.
-     * @throws If the signing key, public funds, keys, or proving inputs are unavailable or invalid.
+     * @param {number} amount The amount of credits to transfer
+     * @param {string} recipient The recipient of the transfer
+     * @param {number} priorityFee The optional priority fee to be paid for the transfer
+     * @param {PrivateKey | undefined} privateKey Optional private key to use for the transfer transaction
+     * @param {OfflineQuery | undefined} offlineQuery Optional offline query if creating transactions in an offline environment
+     * @returns {Promise<Transaction>} The transaction object
      *
      * @example
-     * import { ProgramManager, parsePaymentRecipient } from "@provablehq/sdk/mainnet.js";
+     * /// Import the mainnet version of the sdk.
+     * import { AleoKeyProvider, ProgramManager, NetworkRecordProvider } from "@provablehq/sdk/mainnet.js";
      *
-     * // The caller supplies a manager configured with a funded account.
-     * async function buildSignerPayment(manager: ProgramManager) {
-     *     const recipient = parsePaymentRecipient(
-     *         "aleox1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u",
-     *     );
-     *     return manager.buildTransferPublicAsSignerTransaction(1, recipient, 0);
-     * }
+     * // Create a new NetworkClient, KeyProvider, and RecordProvider
+     * const keyProvider = new AleoKeyProvider();
+     * const recordProvider = new NetworkRecordProvider(account, networkClient);
+     * keyProvider.useCache(true);
+     *
+     * // Initialize a program manager with the key provider to automatically fetch keys for executions
+     * const programManager = new ProgramManager("https://edge.provable.com/api/v2", keyProvider, recordProvider);
+     * const tx = await programManager.buildTransferPublicAsSignerTransaction(1, "aleo1rhgdu77hgyqd3xjj8ucu3jj9r2krwz6mnzyd80gncr5fxcwlh5rsvzp9px", 0.2);
+     * await programManager.networkClient.submitTransaction(tx.toString());
+     *
+     * // Verify the transaction was successful
+     * setTimeout(async () => {
+     *  const transaction = await programManager.networkClient.getTransaction(tx.id());
+     *  assert(transaction.id() === tx.id());
+     * }, 10000);
      */
     async buildTransferPublicAsSignerTransaction(
         amount: number,
-        recipient: PaymentRecipientInput,
+        recipient: string,
         priorityFee: number,
         privateKey?: PrivateKey,
         offlineQuery?: OfflineQuery,
@@ -3656,7 +3652,7 @@ class ProgramManager {
         return this.buildTransferTransaction(
             amount,
             recipient,
-            "public_as_signer",
+            "public",
             priorityFee,
             false,
             undefined,
@@ -3668,41 +3664,42 @@ class ProgramManager {
     }
 
     /**
-     * Builds and broadcasts a credits payment with recipient delivery enforcement.
+     * Transfer credits to another account
      *
-     * Fetches missing keys and inclusion state, selects required records, signs,
-     * proves locally, and submits through the network client. Public-only
-     * recipients are checked before preparation; submission does not guarantee
-     * on-chain acceptance.
-     *
-     * @param {number} amount Amount in Aleo credits, converted to u64 microcredits. Use amounts whose microcredit value is a safe integer.
-     * @param {PaymentRecipientInput} recipient Payment address or stored recipient. ARC-0031 exchange recipients require public delivery.
-     * @param {string} transferType Explicit funding and delivery mode: "private", "privateToPublic", "public", "publicToPrivate", or "public_as_signer", including supported aliases. Incompatible delivery is refused rather than changed.
-     * @param {number} priorityFee Additional fee in credits, converted to u64 microcredits; 0 adds no priority fee.
-     * @param {boolean} privateFee Selects a private fee record when true or the sender's public credits balance when false, independently of recipient delivery.
-     * @param {RecordSearchParams | undefined} recordSearchParams Optional record filters. Defaults to the record provider's search behavior.
-     * @param {RecordPlaintext | string} amountRecord Optional private funding record. Defaults to provider selection when required; ignored for public funding.
-     * @param {RecordPlaintext | string} feeRecord Optional private fee record. Defaults to provider selection when privateFee is true; ignored otherwise.
-     * @param {PrivateKey | undefined} privateKey Optional signing key. Defaults to the manager's account key; required when no account is configured.
-     * @param {OfflineQuery | undefined} offlineQuery Optional captured inclusion state. Defaults to live queries; supply captured state for offline inclusion preparation.
-     * @returns {Promise<string>} The submitted transaction ID for subsequent status checks.
-     * @throws {PaymentRecipientError} If a marked or stored recipient is invalid or requires incompatible delivery.
-     * @throws If funding, signing, proving, the public-fee balance check, or network submission fails.
+     * @param {number} amount The amount of credits to transfer
+     * @param {string} recipient The recipient of the transfer
+     * @param {string} transferType The type of transfer to perform - options: 'private', 'privateToPublic', 'public', 'publicToPrivate'
+     * @param {number} priorityFee The optional priority fee to be paid for the transfer
+     * @param {boolean} privateFee Use a private record to pay the fee. If false this will use the account's public credit balance
+     * @param {RecordSearchParams | undefined} recordSearchParams Optional parameters for finding the amount and fee records for the transfer transaction
+     * @param {RecordPlaintext | string} amountRecord Optional amount record to use for the transfer
+     * @param {RecordPlaintext | string} feeRecord Optional fee record to use for the transfer
+     * @param {PrivateKey | undefined} privateKey Optional private key to use for the transfer transaction
+     * @param {OfflineQuery | undefined} offlineQuery Optional offline query if creating transactions in an offline environment
+     * @returns {Promise<string>} The transaction id
      *
      * @example
-     * import { ProgramManager, parsePaymentRecipient } from "@provablehq/sdk/mainnet.js";
+     * /// Import the mainnet version of the sdk.
+     * import { AleoKeyProvider, ProgramManager, NetworkRecordProvider } from "@provablehq/sdk/mainnet.js";
      *
-     * // The caller supplies a manager configured with a funded account.
-     * async function sendPayment(manager: ProgramManager) {
-     *     const recipient = parsePaymentRecipient(
-     *         "aleox1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u",
-     *     );
-     *     return manager.transfer(1, recipient, "public", 0, false);
-     * }
+     * // Create a new NetworkClient, KeyProvider, and RecordProvider
+     * const keyProvider = new AleoKeyProvider();
+     * const recordProvider = new NetworkRecordProvider(account, networkClient);
+     * keyProvider.useCache(true);
+     *
+     * // Initialize a program manager with the key provider to automatically fetch keys for executions
+     * const programManager = new ProgramManager("https://edge.provable.com/api/v2", keyProvider, recordProvider);
+     * const tx_id = await programManager.transfer(1, "aleo1rhgdu77hgyqd3xjj8ucu3jj9r2krwz6mnzyd80gncr5fxcwlh5rsvzp9px", "public", 0.2, false);
+     *
+     * // Verify the transaction was successful
+     * setTimeout(async () => {
+     *  const transaction = await programManager.networkClient.getTransaction(tx_id);
+     *  assert(transaction.id() === tx_id);
+     * }, 10000);
      */
     async transfer(
         amount: number,
-        recipient: PaymentRecipientInput,
+        recipient: string,
         transferType: string,
         priorityFee: number,
         privateFee: boolean,
@@ -5103,44 +5100,6 @@ class ProgramManager {
         );
     }
 
-}
-
-// Unmarked string recipients retain the existing chain-literal validation path.
-// Structured recipients always retain and enforce their explicit delivery requirement.
-function resolveCreditsTransferRecipient(
-    recipient: PaymentRecipientInput,
-    transferType: string,
-): string {
-    if (typeof recipient === "string" && !/^aleox/i.test(recipient.trim())) {
-        return recipient;
-    }
-    // Match actual credits function semantics, independently of exported mutable
-    // transfer-type Sets or caller-supplied token/interface metadata.
-    let delivery: PaymentDelivery = "unknown";
-    switch (transferType) {
-        case "public":
-        case "transfer_public":
-        case "transferPublic":
-        case "private_to_public":
-        case "privateToPublic":
-        case "transfer_private_to_public":
-        case "transferPrivateToPublic":
-        case "public_as_signer":
-        case "transfer_public_as_signer":
-        case "transferPublicAsSigner":
-        case "publicAsSigner":
-            delivery = "public";
-            break;
-        case "private":
-        case "transfer_private":
-        case "transferPrivate":
-        case "public_to_private":
-        case "publicToPrivate":
-        case "transfer_public_to_private":
-        case "transferPublicToPrivate":
-            delivery = "private";
-    }
-    return resolvePaymentRecipient(recipient, delivery);
 }
 
 // Ensure the transfer type requires an amount record

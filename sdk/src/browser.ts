@@ -114,20 +114,6 @@ export { ProgramManager, PreparedProgram, PreparedProcess, PrepareProgramOptions
 
 export { logAndThrow, TransportFunction, defaultTransport, cookieAffinityTransport } from "./utils/utils.js";
 
-export {
-    parsePaymentRecipient,
-    encodeExchangeAddress,
-    resolvePaymentRecipient,
-    PaymentRecipientError,
-} from "./payment-recipient.js";
-export type {
-    PaymentRecipient,
-    PaymentRecipientInput,
-    RecipientRequirement,
-    PaymentDelivery,
-    PaymentRecipientErrorCode,
-} from "./payment-recipient.js";
-
 export { setLogLevel, getLogLevel } from "./utils/logger.js";
 export type { LogLevel } from "./utils/logger.js";
 
