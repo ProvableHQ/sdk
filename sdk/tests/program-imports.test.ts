@@ -1981,7 +1981,7 @@ constructor:
 
             it("should price the fee at the latest block height", async () => {
                 const { heightStub, buildStub } = await buildWithHeightStub(
-                    (pm) => sinon.stub(pm.networkClient, "getLatestHeightBounded").resolves(1234),
+                    (pm) => sinon.stub(pm.networkClient, "getLatestHeight").resolves(1234),
                     false,
                 );
 
@@ -1992,7 +1992,7 @@ constructor:
 
             it("should fall back to the latest consensus version when the height is unavailable", async () => {
                 const { heightStub, buildStub } = await buildWithHeightStub(
-                    (pm) => sinon.stub(pm.networkClient, "getLatestHeightBounded").rejects(new Error("offline")),
+                    (pm) => sinon.stub(pm.networkClient, "getLatestHeight").rejects(new Error("offline")),
                     false,
                 );
 
@@ -2006,7 +2006,7 @@ constructor:
                 await buildWithHeightStub(
                     (pm) =>
                         sinon
-                            .stub(pm.networkClient, "getLatestHeightBounded")
+                            .stub(pm.networkClient, "getLatestHeight")
                             .rejects(new Error("500 could not get URL https://rpc.example/secret-token\ninjected")),
                     false,
                 );
@@ -2019,7 +2019,7 @@ constructor:
 
             it("should use a caller-supplied block height without a lookup", async () => {
                 const { heightStub, buildStub } = await buildWithHeightStub(
-                    (pm) => sinon.stub(pm.networkClient, "getLatestHeightBounded").resolves(1234),
+                    (pm) => sinon.stub(pm.networkClient, "getLatestHeight").resolves(1234),
                     false,
                     777,
                 );
@@ -2032,7 +2032,7 @@ constructor:
                 let error: Error | undefined;
                 try {
                     await buildWithHeightStub(
-                        (pm) => sinon.stub(pm.networkClient, "getLatestHeightBounded").resolves(1234),
+                        (pm) => sinon.stub(pm.networkClient, "getLatestHeight").resolves(1234),
                         false,
                         -1,
                     );
@@ -2044,7 +2044,7 @@ constructor:
 
             it("should not fetch the block height for fee-exempt credits.aleo functions", async () => {
                 const pm = new ProgramManager("https://edge.provable.com/api/v2", createMockKeyProvider());
-                const heightStub = sinon.stub(pm.networkClient, "getLatestHeightBounded").resolves(1234);
+                const heightStub = sinon.stub(pm.networkClient, "getLatestHeight").resolves(1234);
                 const buildStub = sinon.stub(ProgramManagerBase, "buildProvingRequestAtHeight").resolves({} as any);
                 sinon.stub(pm, "resolveEditionAndAmendment" as any).resolves({ edition: 1, amendment: 0 });
 
@@ -2068,7 +2068,7 @@ constructor:
 
             it("should not fetch the block height when the fee master pays the fee", async () => {
                 const { heightStub, buildStub } = await buildWithHeightStub(
-                    (pm) => sinon.stub(pm.networkClient, "getLatestHeightBounded").resolves(1234),
+                    (pm) => sinon.stub(pm.networkClient, "getLatestHeight").resolves(1234),
                     true,
                 );
 

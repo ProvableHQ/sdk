@@ -2816,8 +2816,8 @@ class ProgramManager {
             // the WASM falls back to the latest consensus version it knows about, which is
             // what `buildProvingRequest` always does.
             //
-            // A caller-supplied height is used as is. Otherwise the height is looked up with a
-            // bounded request, and only when this call will actually sign a fee.
+            // A caller-supplied height is used as is. Otherwise the height is looked up from the
+            // network client, and only when this call will actually sign a fee.
             let blockHeight = options.blockHeight;
             if (blockHeight !== undefined) {
                 if (!Number.isInteger(blockHeight) || blockHeight < 0 || blockHeight > 0xffffffff) {
@@ -2825,7 +2825,7 @@ class ProgramManager {
                 }
             } else if (!useFeeMaster && !isFeeExemptFunction(programName, functionName)) {
                 try {
-                    blockHeight = await this.networkClient.getLatestHeightBounded();
+                    blockHeight = await this.networkClient.getLatestHeight();
                 } catch {
                     // The error is deliberately not logged: it can carry the RPC URL (and any
                     // token in it) or node-controlled response text.
