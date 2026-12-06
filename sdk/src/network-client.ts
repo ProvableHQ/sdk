@@ -1056,6 +1056,95 @@ class AleoNetworkClient {
     }
 
     /**
+     * Returns the latest block height using a single request that is bounded by a deadline and a
+     * response-size limit. Unlike `getLatestHeight`, the request is not retried, the read is
+     * cancelled as soon as either limit is exceeded, and the response must be a plain unsigned
+     * 32-bit integer. Use this when the height gates work that should not be held up by a slow or
+     * misbehaving node.
+     *
+     * @param {number} timeoutMs - Maximum time in milliseconds to wait for the full response (default: 5000).
+     * @param {number} maxBytes - Maximum size of the response body in bytes (default: 64).
+     * @returns {Promise<number>} The latest block height.
+     *
+     * @example
+     * import { AleoNetworkClient } from "@provablehq/sdk/mainnet.js";
+     *
+     * // Create a network client.
+     * const networkClient = new AleoNetworkClient("https://edge.provable.com/api/v2", undefined);
+     *
+     * const latestHeight = await networkClient.getLatestHeightBounded();
+     */
+    async getLatestHeightBounded(timeoutMs = 5000, maxBytes = 64): Promise<number> {
+        const controller = new AbortController();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        // Race against the deadline as well as aborting, so the limit holds even when a custom
+        // transport ignores the abort signal.
+        const deadline = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+                controller.abort();
+                reject(new Error(`Latest height was not returned before the ${timeoutMs}ms deadline`));
+            }, timeoutMs);
+        });
+
+        const read = async (): Promise<number> => {
+            const response = await get(
+                this.host + "/block/height/latest",
+                { headers: this.method("getLatestHeight"), signal: controller.signal },
+                this.transport,
+            );
+
+            let text: string;
+            const reader = response.body?.getReader();
+            if (reader) {
+                const chunks: Uint8Array[] = [];
+                let received = 0;
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    received += value.byteLength;
+                    if (received > maxBytes) {
+                        // Stop reading rather than buffering the rest of the body.
+                        void reader.cancel().catch(() => {});
+                        controller.abort();
+                        throw new Error(`Latest height response exceeded the ${maxBytes} byte size limit`);
+                    }
+                    chunks.push(value);
+                }
+                const bytes = new Uint8Array(received);
+                let offset = 0;
+                for (const chunk of chunks) {
+                    bytes.set(chunk, offset);
+                    offset += chunk.byteLength;
+                }
+                text = new TextDecoder().decode(bytes);
+            } else {
+                // No readable stream (e.g. a minimal custom transport); the size can only be
+                // checked after the fact.
+                text = await response.text();
+                if (text.length > maxBytes) {
+                    throw new Error(`Latest height response exceeded the ${maxBytes} byte size limit`);
+                }
+            }
+
+            const trimmed = text.trim();
+            const height = Number(trimmed);
+            if (!/^\d+$/.test(trimmed) || height > 0xffffffff) {
+                throw new Error("Latest height response was not a valid block height");
+            }
+            return height;
+        };
+
+        const result = read();
+        // If the deadline wins, the abandoned read must not surface as an unhandled rejection.
+        result.catch(() => {});
+        try {
+            return await Promise.race([result, deadline]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    /**
      * Returns state paths for the given record commitments.
      *
      * @param {string[]} commitments - Array of commitment field strings.
