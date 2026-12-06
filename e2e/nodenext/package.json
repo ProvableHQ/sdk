@@ -2,7 +2,7 @@
     "name": "nodenext",
     "type": "module",
     "dependencies": {
-        "@provablehq/sdk": "^0.13.1",
+        "@provablehq/sdk": "^0.13.2",
         "typescript": "^5.7.3"
     },
     "scripts": {
