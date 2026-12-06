@@ -509,6 +509,7 @@ interface ExecuteAuthorizationOptions {
  * @property {boolean} [useFeeMaster] - Whether to use the FeeMaster account to execute the transaction.
  * @property {PreparedProgram} [preparedProgram] - A reusable context returned by ProgramManager.prepareProgram.
  * @property {PreparedProcess} [preparedProcess] - A reusable multi-program context returned by ProgramManager.prepareProcess.
+ * @property {number} [blockHeight] - Block height used to select the consensus version the fee is priced at. Supply a height you trust (e.g. for offline signing) to skip the network lookup; if omitted, the latest height is fetched from the network client.
  */
 interface ProvingRequestOptions {
     programName: string;
@@ -529,6 +530,17 @@ interface ProvingRequestOptions {
     executionRequest?: ExecutionRequest;
     preparedProgram?: PreparedProgram;
     preparedProcess?: PreparedProcess;
+    blockHeight?: number;
+}
+
+/**
+ * Functions the WASM never builds a fee authorization for, mirroring
+ * `requires_fee_authorization` in `wasm/src/programs/manager/proving_request.rs`.
+ */
+const FEE_EXEMPT_CREDITS_FUNCTIONS = new Set(["split", "upgrade", "fee_public", "fee_private"]);
+
+function isFeeExemptFunction(programName: string | undefined, functionName: string): boolean {
+    return programName === "credits.aleo" && FEE_EXEMPT_CREDITS_FUNCTIONS.has(functionName);
 }
 
 /**
@@ -2799,9 +2811,33 @@ class ProgramManager {
             // Auto-convert bare string inputs to field elements where the function expects field type.
             const preparedInputs = this.prepareInputs(program, functionName, inputs);
 
+            // The base fee is paid, not estimated, so price it at the consensus version the
+            // network is currently running. If the height can't be fetched (e.g. offline use),
+            // the WASM falls back to the latest consensus version it knows about, which is
+            // what `buildProvingRequest` always does.
+            //
+            // A caller-supplied height is used as is. Otherwise the height is looked up from the
+            // network client, and only when this call will actually sign a fee.
+            let blockHeight = options.blockHeight;
+            if (blockHeight !== undefined) {
+                if (!Number.isInteger(blockHeight) || blockHeight < 0 || blockHeight > 0xffffffff) {
+                    throw new Error("blockHeight must be an unsigned 32-bit integer");
+                }
+            } else if (!useFeeMaster && !isFeeExemptFunction(programName, functionName)) {
+                try {
+                    blockHeight = await this.networkClient.getLatestHeight();
+                } catch {
+                    // The error is deliberately not logged: it can carry the RPC URL (and any
+                    // token in it) or node-controlled response text.
+                    console.warn(
+                        "Unable to fetch the latest block height; pricing the fee at the latest known consensus version.",
+                    );
+                }
+            }
+
             // Build and return the `ProvingRequest`.
             return await withPreparedContextWasm(preparedCall?.context, () =>
-                WasmProgramManager.buildProvingRequest(
+                WasmProgramManager.buildProvingRequestAtHeight(
                     executionPrivateKey,
                     program,
                     functionName,
@@ -2815,6 +2851,7 @@ class ProgramManager {
                     edition,
                     useFeeMaster,
                     hasPreparedContext ? builder : hasImports ? builder.clone() : undefined,
+                    blockHeight,
                 ));
         }
     }
