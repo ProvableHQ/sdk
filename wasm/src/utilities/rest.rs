@@ -42,7 +42,6 @@ pub fn get_network() -> &'static str {
     match CurrentNetwork::ID {
         snarkvm_console::network::MainnetV0::ID => "mainnet",
         snarkvm_console::network::TestnetV0::ID => "testnet",
-        snarkvm_console::network::CanaryV0::ID => "canary",
         _ => panic!("Invalid network"),
     }
 }

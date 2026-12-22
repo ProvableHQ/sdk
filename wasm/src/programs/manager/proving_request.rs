@@ -39,6 +39,79 @@ fn requires_fee_authorization(program_id: &str, function_name: &str, use_fee_mas
             && matches!(function_name, "split" | "upgrade" | "fee_public" | "fee_private"))
 }
 
+/// Shared implementation of `buildProvingRequest` and `buildProvingRequestAtHeight`.
+#[allow(clippy::too_many_arguments)]
+async fn build_proving_request(
+    private_key: &PrivateKey,
+    program: &str,
+    function_name: &str,
+    inputs: Array,
+    base_fee_credits: f64,
+    priority_fee_credits: f64,
+    fee_record: Option<RecordPlaintext>,
+    imports: Option<Object>,
+    broadcast: bool,
+    unchecked: bool,
+    edition: Option<u16>,
+    use_fee_master: bool,
+    program_imports: Option<ProgramImports>,
+    block_height: Option<u32>,
+) -> Result<ProvingRequest, String> {
+    log(&format!("Creating proving request for {function_name}"));
+    let edition = edition.unwrap_or(1);
+
+    let mut resolved = ResolvedProcess::resolve(&program_imports, program, edition, imports)?;
+    let should_authorize_fee =
+        requires_fee_authorization(&resolved.program().id().to_string(), function_name, use_fee_master);
+    let process = resolved.process_mut();
+
+    let rng = &mut rand::rng();
+
+    // Retained for API compatibility; the base fee is estimated from the
+    // authorization whenever a fee authorization is required.
+    let _ = base_fee_credits;
+
+    // Convert the priority fee to microcredits.
+    let priority_fee_microcredits = (priority_fee_credits * 1_000_000.0) as u64;
+
+    // Authorize the main program.
+    let authorization =
+        authorize!(process, process_inputs!(inputs), program, function_name, private_key, rng, unchecked, edition);
+
+    let fee_authorization = if should_authorize_fee {
+        // Estimate the base fee only when this request will include a fee
+        // authorization. Reuse the already-resolved process directly so a
+        // prepared context never needs to copy all import sources through
+        // JavaScript and build a second process for fee estimation.
+        //
+        // This fee is actually paid, so price it at the consensus version
+        // the network is running rather than the newest one this build
+        // knows about; the two differ until an upgrade activates.
+        let consensus_version = match block_height {
+            Some(height) => <CurrentNetwork as Network>::CONSENSUS_VERSION(height).map_err(|e| e.to_string())?,
+            None => ConsensusVersion::latest(),
+        };
+        let (base_fee_microcredits, _) =
+            execution_cost_for_authorization(process, &authorization, consensus_version).map_err(|e| e.to_string())?;
+        let execution_id = authorization.to_execution_id().map_err(|e| e.to_string())?;
+
+        Some(authorize_fee!(
+            process,
+            private_key,
+            execution_id,
+            base_fee_microcredits,
+            priority_fee_microcredits,
+            fee_record,
+            rng
+        ))
+    } else {
+        None
+    };
+
+    // Return the proving request.
+    Ok(ProvingRequest::from((authorization, fee_authorization, broadcast)))
+}
+
 #[wasm_bindgen]
 impl ProgramManager {
     /// Create a `ProvingRequest` object. This object creates authorizations for the top level
@@ -73,52 +146,78 @@ impl ProgramManager {
         use_fee_master: bool,
         program_imports: Option<ProgramImports>,
     ) -> Result<ProvingRequest, String> {
-        log(&format!("Creating proving request for {function_name}"));
-        let edition = edition.unwrap_or(1);
+        build_proving_request(
+            private_key,
+            program,
+            function_name,
+            inputs,
+            base_fee_credits,
+            priority_fee_credits,
+            fee_record,
+            imports,
+            broadcast,
+            unchecked,
+            edition,
+            use_fee_master,
+            program_imports,
+            None,
+        )
+        .await
+    }
 
-        let mut resolved = ResolvedProcess::resolve(&program_imports, program, edition, imports)?;
-        let should_authorize_fee =
-            requires_fee_authorization(&resolved.program().id().to_string(), function_name, use_fee_master);
-        let process = resolved.process_mut();
-
-        let rng = &mut rand::rng();
-
-        // Retained for API compatibility; the base fee is estimated from the
-        // authorization whenever a fee authorization is required.
-        let _ = base_fee_credits;
-
-        // Convert the priority fee to microcredits.
-        let priority_fee_microcredits = (priority_fee_credits * 1_000_000.0) as u64;
-
-        // Authorize the main program.
-        let authorization =
-            authorize!(process, process_inputs!(inputs), program, function_name, private_key, rng, unchecked, edition);
-
-        let fee_authorization = if should_authorize_fee {
-            // Estimate the base fee only when this request will include a fee
-            // authorization. Reuse the already-resolved process directly so a
-            // prepared context never needs to copy all import sources through
-            // JavaScript and build a second process for fee estimation.
-            let (base_fee_microcredits, _) =
-                execution_cost_for_authorization(process, &authorization, ConsensusVersion::latest())
-                    .map_err(|e| e.to_string())?;
-            let execution_id = authorization.to_execution_id().map_err(|e| e.to_string())?;
-
-            Some(authorize_fee!(
-                process,
-                private_key,
-                execution_id,
-                base_fee_microcredits,
-                priority_fee_microcredits,
-                fee_record,
-                rng
-            ))
-        } else {
-            None
-        };
-
-        // Return the proving request.
-        Ok(ProvingRequest::from((authorization, fee_authorization, broadcast)))
+    /// Create a `ProvingRequest` object, pricing the base fee at the consensus version active at
+    /// a given block height. This is identical to `buildProvingRequest` except for how the fee is
+    /// priced: `buildProvingRequest` always uses the latest consensus version known to the SDK,
+    /// which can differ from what the network charges while a consensus upgrade is pending
+    /// activation.
+    ///
+    /// @param private_key The private key of the signer.
+    /// @param program The program source code containing the function to authorize.
+    /// @param function_name The function to authorize.
+    /// @param inputs A javascript array of inputs to the function.
+    /// @param base_fee_credits The base fee to be paid for the authorization
+    /// @param priority_fee_credits The optional priority fee to be paid for the transaction
+    /// @param fee_record The record to spend the fee from
+    /// @param imports The imports to the program in the format {"programname.aleo":"aleo instructions source code"}.
+    /// @param broadcast (optional) Flag to indicate if the transaction should be broadcast
+    /// @param block_height (optional) The latest block height of the network the request targets.
+    /// If omitted, the latest consensus version known to the SDK is used.
+    /// @returns {ProvingRequest}
+    #[wasm_bindgen(js_name = buildProvingRequestAtHeight)]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn proving_request_at_height(
+        private_key: &PrivateKey,
+        program: &str,
+        function_name: &str,
+        inputs: Array,
+        base_fee_credits: f64,
+        priority_fee_credits: f64,
+        fee_record: Option<RecordPlaintext>,
+        imports: Option<Object>,
+        broadcast: bool,
+        unchecked: bool,
+        edition: Option<u16>,
+        use_fee_master: bool,
+        program_imports: Option<ProgramImports>,
+        block_height: Option<u32>,
+    ) -> Result<ProvingRequest, String> {
+        build_proving_request(
+            private_key,
+            program,
+            function_name,
+            inputs,
+            base_fee_credits,
+            priority_fee_credits,
+            fee_record,
+            imports,
+            broadcast,
+            unchecked,
+            edition,
+            use_fee_master,
+            program_imports,
+            block_height,
+        )
+        .await
     }
 
     /// Build a proving request from a `Request` object. By default this method currently uses the feemaster.
