@@ -22,17 +22,13 @@ crate-type = [ "cdylib", "rlib" ]
 doctest = false
 
 [dependencies.snarkvm-algorithms]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
+version = "5.0.0"
 
 [dependencies.snarkvm-circuit-network]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
-features = ["wasm"]
+version = "5.0.0"
 
 [dependencies.snarkvm-console]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
+version = "5.0.0"
 default-features = false
 features = [
     "account",
@@ -45,38 +41,29 @@ features = [
 ]
 
 [dependencies.snarkvm-ledger-block]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
-features = ["wasm"]
+version = "5.0.0"
 
 [dependencies.snarkvm-ledger-query]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
-features = ["async", "wasm"]
+version = "5.0.0"
+features = ["async"]
 
 [dependencies.snarkvm-ledger-store]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
+version = "5.0.0"
 
 [dependencies.snarkvm-parameters]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
+version = "5.0.0"
 default-features = false
 features = ["wasm"]
 
 [dependencies.snarkvm-synthesizer-program]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
-features = ["wasm"]
+version = "5.0.0"
 
 [dependencies.snarkvm-synthesizer]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
+version = "5.0.0"
 features = ["async", "wasm"]
 
 [dependencies.snarkvm-wasm]
-git = "https://github.com/ProvableHQ/snarkVM"
-rev = "15e742264e983f709174960ec101748f277ea694"
+version = "5.0.0"
 features = ["fields", "utilities"]
 
 [dependencies.anyhow]
@@ -153,12 +140,17 @@ features = [
     "Window",
 ]
 
+# `TestRng` is behind `test-helpers` since snarkVM 5.0.0. Enabled for tests only.
+[dev-dependencies.snarkvm-console]
+version = "5.0.0"
+default-features = false
+features = [ "test-helpers" ]
+
 [dev-dependencies.wasm-bindgen-test]
 version = "0.3.79"
 
 [features]
-default = [ "serial", "browser" ]
-serial = [ "snarkvm-console/serial", "snarkvm-synthesizer/serial", "snarkvm-ledger-query/serial", "snarkvm-ledger-block/serial", "snarkvm-ledger-store/serial" ]
+default = [ "browser" ]
 browser = [ ]
 testnet = [ ]
 mainnet = [ ]

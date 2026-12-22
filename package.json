@@ -39,7 +39,7 @@
     "pretty": "prettier . --write"
   },
   "optionalDependencies": {
-    "glob": "^11.0.1"
+    "glob": "^14.0.6"
   },
   "devDependencies": {
     "prettier": "3.4.2",

@@ -28,10 +28,10 @@
         "sha256": "0de51e6874e94e7bf76d726fc5d13ba782deca734ff60d5bb2fb2607c7406555",
         "patch": "patches/getrandom-0.4.2.patch"
     },
-    "dirs-4.0.0": {
+    "dirs-7.0.0": {
         "name": "dirs",
-        "version": "4.0.0",
-        "sha256": "ca3aa72a6f96ea37bbc5aa912f6788242832f75369bdfdadcb0e38423f100059",
-        "patch": "patches/dirs-4.0.0.patch"
+        "version": "7.0.0",
+        "sha256": "8d57d423b3c82e89b9a24ca3091fee61f456a26edbd28d26c65906f4bc1dcd8f",
+        "patch": "patches/dirs-7.0.0.patch"
     }
 }
