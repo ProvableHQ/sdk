@@ -23,7 +23,7 @@ browser/mobile dapps or server-side applications, scripts, and AI agents
 
 📦 [**Packages**](#packages) — [Provable SDK](#1-provable-sdk---aleo-protocol-utilities) · [Create-Leo-App](#2-create-leo-app---zero-knowledge-application-examples) · [Aleo Wasm](#3-aleo-wasm---zero-knowledge-algorithms-in-javascript--webassembly)
 
-⚙️ [**Features**](#features) — [Roadmap](#roadmap) · [Core](#core-features) · [Aleo RPC](#aleo-rpc-features) · [AI Agents](#ai-agent-support) · [Networks](#networks-supported) · [Runtimes](#javascript-runtimes--frameworks)
+⚙️ [**Features**](#features) — [Roadmap](#roadmap) · [Core](#core-features) · [Aleo RPC](#aleo-rpc-features) · [AI Agents](#ai-agent-support) · [ARC-0031](#arc-0031-payment-recipients) · [Networks](#networks-supported) · [Runtimes](#javascript-runtimes--frameworks)
 
 📚 [**Documentation**](#-documentation) — API reference, SDK guide, and tutorials
 
@@ -182,6 +182,74 @@ The SDK feature roadmap can be found in the repo milestones below.
 </p>
 
 The Provable SDK is designed to be used by AI coding agents out of the box. The repository ships with built-in **agent skills** ([`.agents/skills/`](https://github.com/ProvableHQ/sdk/tree/mainnet/.agents/skills)), project context ([`.claude/`](https://github.com/ProvableHQ/sdk/tree/mainnet/.claude)), and **SDK documentation** ([`docs/`](https://github.com/ProvableHQ/sdk/tree/mainnet/docs)) — including a [step-by-step guide](https://github.com/ProvableHQ/sdk/tree/mainnet/docs/guide), [API reference](https://github.com/ProvableHQ/sdk/tree/mainnet/docs/api_reference), and [runnable examples](https://github.com/ProvableHQ/sdk/tree/mainnet/docs/examples). Together these give AI assistants the context they need to build Aleo dApps, contribute to the SDK, and generate correct code against the Rust/WASM/TypeScript stack — no manual prompting required. Compatible with any agent framework that supports skill files, including [Claude Code](https://docs.anthropic.com/en/docs/claude-code), GitHub Copilot, and Cursor.
+
+## ARC-0031 payment recipients
+
+Wallets and payment integrations using the SDK directly can use
+`parsePaymentRecipient`, `encodeExchangeAddress`, and `resolvePaymentRecipient`
+without depending on Shield or Veil. These APIs are available from the testnet
+and mainnet entry points in browser and Node runtimes, and from the SDK returned
+by `loadNetwork()` in the dynamic entry point.
+
+```typescript
+import {
+    encodeExchangeAddress,
+    parsePaymentRecipient,
+    resolvePaymentRecipient,
+} from "@provablehq/sdk/mainnet.js";
+
+const address =
+    "aleo1ml2xr6fawppd6uaf8gn95uy2fpqqg8gk74k0lu8na7uvayk64v8qu8hw5u";
+const suppliedAddress = encodeExchangeAddress(address);
+const recipient = parsePaymentRecipient(suppliedAddress);
+// recipient.canonicalAddress === address
+// recipient.suppliedAddress === suppliedAddress
+// recipient.recipientRequirement === "public"
+
+const chainAddress = resolvePaymentRecipient(recipient, "public");
+// resolvePaymentRecipient(recipient, "private") throws PaymentRecipientError.
+// resolvePaymentRecipient(recipient, "unknown") also refuses this recipient.
+```
+
+[ARC-0031](https://github.com/aleo-labs-protocol/ARCs/blob/master/arc-0031/README.md)
+marks an exchange recipient by inserting `x` after `aleo`, leaving the original
+v1 checksum unchanged. Parsing validates the original lowercase spelling,
+checksum, canonical payload, and recovered prime-order group point. It does not
+trim or lowercase input. Returned `PaymentRecipient` objects are frozen plain
+data; JSON-restored objects are revalidated when passed back to these APIs. A
+public requirement on a canonical stored recipient is retained, and a marked
+supplied address cannot be downgraded by changing its requirement metadata.
+
+`ProgramManager.buildTransferTransaction()` and `transfer()` accept either an
+address string or a `PaymentRecipient`. For a marked or public-only recipient,
+`public`, `privateToPublic`, and `public_as_signer` deliver publicly; `private`
+and `publicToPrivate` are refused before key lookup, record selection, or
+proving. The corresponding existing function-name aliases are also supported.
+The public convenience builders accept recipients in both forms. Transfer types
+are never silently changed: the wallet must select and review the actual funding
+route. Private records can fund public delivery, and fee visibility remains
+independent.
+
+For token programs, routers, bridges, swaps, and custom execution/proving flows,
+call `resolvePaymentRecipient(recipient, delivery)` only after establishing the
+actual recipient delivery of the selected deployment and route. `delivery` is
+`"public"`, `"private"`, or `"unknown"`; a function name, ARC interface match,
+or untrusted caller flag alone does not establish delivery. Use `"unknown"` when
+it cannot be established. The SDK does not maintain a token deployment
+allowlist.
+
+Keep the supplied address and recipient requirement through contacts, review,
+authorization, saved plans, and retries. Compare accounts and build chain inputs
+with the canonical address. A bare canonical address no longer carries the
+instruction. Each wallet or embedded-wallet integration must adopt these APIs
+and preserve this state; updating its SDK dependency alone does not add support.
+
+Ordinary `Address`, plaintext, program, and transaction parsers remain
+unchanged. Generic execution/proving APIs do not rewrite marked literals or
+enforce delivery for already-canonical inputs. `PaymentRecipientError.code`
+distinguishes `invalid_address`, `invalid_recipient`,
+`public_delivery_required`, and `unknown_delivery`, without including the
+recipient address in error messages.
 
 ## Networks Supported
 

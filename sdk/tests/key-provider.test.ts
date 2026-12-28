@@ -896,3 +896,78 @@ describe("Key verifier with LocalFileKeyStore (checksum verification on read)", 
         }
     });
 });
+
+describe("OfflineKeyProvider transfer_public_as_signer keys", () => {
+    let prover: ProvingKey;
+    let verifier: VerifyingKey;
+    let transferPublicProver: ProvingKey;
+
+    before(async function () {
+        this.timeout(300000);
+        // Use the real credits.aleo keys so the checksum verification is exercised end to end.
+        const keyProvider = new AleoKeyProvider();
+        [prover, verifier] = <FunctionKeyPair>await keyProvider.fetchCreditsKeys(CREDITS_PROGRAM_KEYS.transfer_public_as_signer);
+        [transferPublicProver] = <FunctionKeyPair>await keyProvider.fetchCreditsKeys(CREDITS_PROGRAM_KEYS.transfer_public);
+    });
+
+    it("returns inserted keys for every transfer_public_as_signer alias", async () => {
+        const provider = new OfflineKeyProvider();
+        provider.insertTransferPublicAsSignerKeys(prover);
+        for (const alias of ["public_as_signer", "transfer_public_as_signer", "transferPublicAsSigner"]) {
+            const [localProver, localVerifier] = <FunctionKeyPair>await provider.transferKeys(alias);
+            expect(localProver.checksum()).equal(prover.checksum());
+            expect(localVerifier.checksum()).equal(verifier.checksum());
+        }
+    });
+
+    it("refuses to insert a proving key for a different function", () => {
+        const provider = new OfflineKeyProvider();
+        expect(() => provider.insertTransferPublicAsSignerKeys(transferPublicProver)).to.throw(
+            "Attempted to insert invalid proving keys for transfer_public_as_signer",
+        );
+        expect(provider.cache.has(CREDITS_PROGRAM_KEYS.transfer_public_as_signer.locator)).to.equal(false);
+    });
+
+    it("rejects transfer_public keys cached under the transfer_public_as_signer locator", async () => {
+        const provider = new OfflineKeyProvider();
+        provider.cache.set(CREDITS_PROGRAM_KEYS.transfer_public_as_signer.locator, [
+            transferPublicProver.toBytes(),
+            VerifyingKey.transferPublicVerifier().toBytes(),
+        ]);
+        let failure: unknown;
+        try {
+            await provider.transferKeys("public_as_signer");
+        } catch (e) {
+            failure = e;
+        }
+        expect(failure).instanceof(Error);
+    });
+});
+
+describe("OfflineKeyProvider missing transfer_public_as_signer keys", () => {
+    it("points callers to insertTransferPublicAsSignerKeys when the keys were never inserted", async () => {
+        const provider = new OfflineKeyProvider();
+        let failure: unknown;
+        try {
+            await provider.transferKeys("public_as_signer");
+        } catch (e) {
+            failure = e;
+        }
+        expect(failure).instanceof(Error);
+        const message = (failure as Error).message;
+        expect(message).to.include("Keys not found in cache for credits.aleo/transfer_public_as_signer");
+        expect(message).to.include("insertTransferPublicAsSignerKeys()");
+    });
+
+    it("keeps the plain cache-miss message for other transfer functions", async () => {
+        const provider = new OfflineKeyProvider();
+        let failure: unknown;
+        try {
+            await provider.transferKeys("public");
+        } catch (e) {
+            failure = e;
+        }
+        expect(failure).instanceof(Error);
+        expect((failure as Error).message).to.equal("Keys not found in cache for credits.aleo/transfer_public");
+    });
+});

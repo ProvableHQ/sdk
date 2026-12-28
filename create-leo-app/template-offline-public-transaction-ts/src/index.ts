@@ -52,23 +52,19 @@ async function buildTransferPublicTxOffline(recipientAddress: Address, amount: n
         console.error("Failed to insert proving key:", err);
     }
 
-    // Create an offline query to complete the inclusion proof
-    let offlineQuery: OfflineQuery;
-    const blockHeight = 9233665;
+    // Create an offline query to complete the inclusion proof. If this fails, let the error abort the transfer:
+    // without an offline query the SDK would fetch the block height and state root from a live node.
     // TODO this is a placeholder block height for now, which offlineQuery now requires
-    try {
-        offlineQuery = new OfflineQuery(blockHeight, latestStateRoot);
-        console.log("Successfully created OfflineQuery", offlineQuery);
-    } catch (err) {
-        console.error("Failed to create OfflineQuery:", err);
-    }
+    const blockHeight = 9233665;
+    const offlineQuery = new OfflineQuery(blockHeight, latestStateRoot);
+    console.log("Successfully created OfflineQuery", offlineQuery);
 
     // Insert the key provider into the program manager
     programManager.setKeyProvider(offlineKeyProvider);
 
     // Build tne transfer_public transaction offline
     console.log("Building transfer transaction offline");
-    return programManager.buildTransferPublicAsSignerTransaction(
+    return programManager.buildTransferPublicTransaction(
         amount,
         recipientAddress.to_string(),
         0.28,
